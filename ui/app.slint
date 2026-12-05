@@ -1,0 +1,211 @@
+import { LineEdit, CheckBox } from "std-widgets.slint";
+
+global Palette {
+    out property <color> ice: #7dd3fc;
+    out property <color> ice-deep: #0ea5e9;
+    out property <color> text: #e6f1fb;
+    out property <color> muted: #8aa3bd;
+    out property <color> card: #ffffff0d;
+    out property <color> border: #ffffff1a;
+    out property <color> ok: #4ade80;
+    out property <color> err: #f87171;
+}
+
+component Card inherits Rectangle {
+    background: Palette.card;
+    border-color: Palette.border;
+    border-width: 1px;
+    border-radius: 14px;
+}
+
+component Stat inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    alignment: center;
+    spacing: 2px;
+    Text { text: root.label; color: Palette.muted; font-size: 12px; horizontal-alignment: center; }
+    Text {
+        text: root.value;
+        color: Palette.text;
+        font-size: 44px;
+        font-weight: 700;
+        horizontal-alignment: center;
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> selected;
+    callback clicked;
+    height: 58px;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: selected ? Palette.ice : Palette.border;
+    background: selected ? Palette.ice.with-alpha(0.14) : touch.has-hover ? #ffffff14 : Palette.card;
+    animate background, border-color { duration: 150ms; }
+    VerticalLayout {
+        alignment: center;
+        Text { text: root.title; color: Palette.text; font-size: 20px; font-weight: 700; horizontal-alignment: center; }
+        Text { text: root.hint; color: Palette.muted; font-size: 11px; horizontal-alignment: center; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component PrimaryButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> secondary;
+    callback clicked;
+    height: 44px;
+    border-radius: 12px;
+    border-width: secondary ? 1px : 0px;
+    border-color: Palette.border;
+    background: secondary ? (touch.has-hover ? #ffffff14 : transparent)
+        : !enabled ? #ffffff14
+        : touch.pressed ? Palette.ice-deep.darker(0.2)
+        : touch.has-hover ? Palette.ice-deep.brighter(0.15) : Palette.ice-deep;
+    animate background { duration: 120ms; }
+    Text {
+        text: root.text;
+        color: !root.enabled ? Palette.muted : Palette.text;
+        font-size: 15px;
+        font-weight: 600;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Link inherits Text {
+    in property <string> url;
+    callback open(string);
+    color: ta.has-hover ? Palette.ice : Palette.muted;
+    font-size: 12px;
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.open(root.url); } }
+}
+
+export component AppWindow inherits Window {
+    in-out property <string> ttl-input: "65";
+    in property <string> cur-v4: "—";
+    in property <string> cur-v6: "—";
+    in property <string> status;
+    in property <bool> status-ok: true;
+    in property <string> version;
+    in-out property <bool> with-v6: true;
+    callback apply(string, bool);
+    callback open-url(string);
+
+    private property <bool> valid: ttl-input.is-float() && ttl-input.to-float() >= 1
+        && ttl-input.to-float() <= 255 && ttl-input.to-float() == ttl-input.to-float().floor();
+
+    title: "RTTL";
+    icon: @image-url("../assets/icon.png");
+    width: 420px;
+    height: 640px;
+    background: @linear-gradient(170deg, #0b1e3f 0%, #0a1428 60%, #070d1a 100%);
+    default-font-size: 14px;
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+
+        HorizontalLayout {
+            spacing: 14px;
+            Image { source: @image-url("../assets/icon.png"); width: 52px; height: 52px; }
+            VerticalLayout {
+                alignment: center;
+                Text { text: "RTTL"; color: Palette.text; font-size: 26px; font-weight: 800; }
+                Text { text: "Смена TTL в Windows"; color: Palette.muted; font-size: 13px; }
+            }
+        }
+
+        Card {
+            height: 120px;
+            HorizontalLayout {
+                padding: 12px;
+                Stat { label: "IPv4 TTL"; value: root.cur-v4; }
+                Rectangle { width: 1px; background: Palette.border; }
+                Stat { label: "IPv6 hop limit"; value: root.cur-v6; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 10px;
+            Chip {
+                title: "65";
+                hint: "раздача с телефона";
+                selected: root.ttl-input == "65";
+                clicked => { root.ttl-input = "65"; }
+            }
+            Chip {
+                title: "128";
+                hint: "стандарт Windows";
+                selected: root.ttl-input == "128";
+                clicked => { root.ttl-input = "128"; }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            alignment: stretch;
+            Text { text: "Своё значение"; color: Palette.text; vertical-alignment: center; }
+            LineEdit {
+                text <=> root.ttl-input;
+                placeholder-text: "1–255";
+                input-type: number;
+                horizontal-alignment: center;
+                width: 110px;
+            }
+        }
+
+        CheckBox {
+            text: "Менять и IPv6";
+            checked <=> root.with-v6;
+        }
+
+        PrimaryButton {
+            text: root.valid ? "Применить TTL \{root.ttl-input}" : "Введите число 1–255";
+            enabled: root.valid;
+            clicked => { root.apply(root.ttl-input, root.with-v6); }
+        }
+
+        PrimaryButton {
+            text: "Сбросить на 128";
+            secondary: true;
+            clicked => {
+                root.ttl-input = "128";
+                root.apply("128", root.with-v6);
+            }
+        }
+
+        Text {
+            text: root.status;
+            color: root.status-ok ? Palette.ok : Palette.err;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            font-size: 13px;
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        Text {
+            text: "65: телефон отнимет 1, и оператор увидит 64, как от самого телефона. Применяется сразу, перезагрузка не нужна.";
+            color: Palette.muted;
+            font-size: 11px;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            spacing: 14px;
+            Link { text: "VK"; url: "https://vk.ru/drusty"; open(u) => { root.open-url(u); } }
+            Link { text: "Telegram"; url: "https://t.me/rustysupport"; open(u) => { root.open-url(u); } }
+            Link { text: "Made with Slint"; url: "https://slint.dev"; open(u) => { root.open-url(u); } }
+            Text { text: "v\{root.version}"; color: Palette.muted.with-alpha(0.6); font-size: 12px; }
+        }
+    }
+}
