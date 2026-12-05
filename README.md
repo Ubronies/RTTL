@@ -20,7 +20,7 @@
 ```
 cargo build --release
 ```
-`RTTL_DEV=1 cargo build` собирает без запроса прав админа, чтобы смотреть интерфейс. Иконка рисуется скриптом `python tools/make_icon.py`.
+`RTTL_DEV=1 cargo build` собирает без запроса прав админа, чтобы смотреть интерфейс. Тесты запускаются так же: `RTTL_DEV=1 cargo test` (иначе Windows требует повышения для тестового exe). Иконка рисуется скриптом `python tools/make_icon.py`.
 
 Сделано на Rust и [Slint](https://slint.dev).
 
