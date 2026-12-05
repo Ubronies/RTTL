@@ -33,10 +33,15 @@ fn run(exe: &str, args: &[&str]) -> Result<(), String> {
     Err(if msg.is_empty() { format!("{exe}: код {}", out.status) } else { msg })
 }
 
-/// Применяет TTL для одного протокола сразу и навсегда (netsh, store=persistent).
+/// Применяет TTL для одного протокола сразу и навсегда.
+/// store=persistent пишет только «после ребута», поэтому отдельно ставим и active.
 pub fn apply_ttl(ttl: u8, v6: bool) -> Result<(), String> {
     let limit = format!("defaultcurhoplimit={ttl}");
-    run("netsh", &["int", if v6 { "ipv6" } else { "ipv4" }, "set", "glob", &limit, "store=persistent"])
+    let proto = if v6 { "ipv6" } else { "ipv4" };
+    for store in ["store=active", "store=persistent"] {
+        run("netsh", &["int", proto, "set", "glob", &limit, store])?;
+    }
+    Ok(())
 }
 
 /// Удаляет DefaultTTL из реестра, оставленный старой TTLP, чтобы после ребута не спорил с netsh.
@@ -63,5 +68,31 @@ mod tests {
     fn read_ttl_v4_is_sane() {
         let n = read_ttl(false).expect("IPv4 есть всегда");
         assert!((1..=255).contains(&n));
+    }
+
+    /// Значение hop limit в постоянном хранилище netsh (первая строка после "----").
+    fn persistent(v6: bool) -> String {
+        let out = Command::new("netsh")
+            .args(["int", if v6 { "ipv6" } else { "ipv4" }, "show", "global", "store=persistent"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        let line = text.lines().skip_while(|l| !l.starts_with("---")).nth(1).unwrap_or_default();
+        line.rsplit(':').next().unwrap_or_default().trim().to_string()
+    }
+
+    /// Меняет настоящий TTL системы и возвращает исходный. Нужен админ:
+    /// `cargo test --release -- --ignored` из админской консоли.
+    #[test]
+    #[ignore]
+    fn apply_roundtrip_needs_admin() {
+        for v6 in [false, true] {
+            let original = read_ttl(v6).expect("протокол включён") as u8;
+            apply_ttl(65, v6).expect("netsh 65");
+            assert_eq!(read_ttl(v6), Some(65), "текущее v6={v6}");
+            assert_eq!(persistent(v6), "65", "постоянное v6={v6}");
+            apply_ttl(original, v6).expect("вернуть исходное");
+            assert_eq!(read_ttl(v6), Some(original as u32));
+        }
     }
 }
