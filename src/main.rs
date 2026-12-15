@@ -36,7 +36,11 @@ fn main() -> Result<(), slint::PlatformError> {
             if v6 && !with_v6 {
                 continue;
             }
-            match ttl::apply_ttl(n, v6) {
+            // netsh может ответить «успех», не поменяв значение, поэтому сверяемся с системой.
+            match ttl::apply_ttl(n, v6).and_then(|()| match ttl::read_ttl(v6) {
+                Some(cur) if cur == n as u32 => Ok(()),
+                cur => Err(format!("не применилось, сейчас {}", show(cur))),
+            }) {
                 Ok(()) => parts.push(format!("{name} ✓")),
                 Err(e) => {
                     ok = false;

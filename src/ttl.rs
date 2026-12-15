@@ -28,8 +28,8 @@ fn run(exe: &str, args: &[&str]) -> Result<(), String> {
     if out.status.success() {
         return Ok(());
     }
-    // netsh/reg пишут в OEM-кодировке консоли; берём что читается, иначе код выхода.
-    let msg = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    // Без консоли netsh пишет в OEM (866) или UTF-8, смотря по настройке Windows; нечитаемое заменяем кодом выхода.
+    let msg = String::from_utf8(out.stdout).unwrap_or_default().trim().to_string();
     Err(if msg.is_empty() { format!("{exe}: код {}", out.status) } else { msg })
 }
 
@@ -82,16 +82,19 @@ mod tests {
     }
 
     /// Меняет настоящий TTL системы и возвращает исходный. Нужен админ:
-    /// `cargo test --release -- --ignored` из админской консоли.
+    /// `cargo test --release -- --include-ignored` из админской консоли.
     #[test]
     #[ignore]
     fn apply_roundtrip_needs_admin() {
         for v6 in [false, true] {
             let original = read_ttl(v6).expect("протокол включён") as u8;
-            apply_ttl(65, v6).expect("netsh 65");
-            assert_eq!(read_ttl(v6), Some(65), "текущее v6={v6}");
-            assert_eq!(persistent(v6), "65", "постоянное v6={v6}");
+            let set = apply_ttl(65, v6);
+            let (active, stored) = (read_ttl(v6), persistent(v6));
+            // Возвращаем исходное до проверок, чтобы упавший тест не оставил систему на 65.
             apply_ttl(original, v6).expect("вернуть исходное");
+            set.expect("netsh 65");
+            assert_eq!(active, Some(65), "текущее v6={v6}");
+            assert_eq!(stored, "65", "постоянное v6={v6}");
             assert_eq!(read_ttl(v6), Some(original as u32));
         }
     }
